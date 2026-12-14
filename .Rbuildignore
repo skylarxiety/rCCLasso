@@ -1,0 +1,5 @@
+^.*\.Rproj$
+^\.Rproj\.user$
+^code4paper$
+^README\.Rmd$
+^\.DS_Store$
