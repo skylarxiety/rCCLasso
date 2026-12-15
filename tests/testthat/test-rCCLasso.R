@@ -16,7 +16,7 @@ test_that("rCCLasso returns the expected output structure", {
   x <- make_test_composition()
 
   fit <- rCCLasso(
-    comp.data = x,
+    data = x,
     n_runs = 2,
     seed = 123,
     fdr = TRUE
@@ -33,7 +33,7 @@ test_that("output matrices have the expected dimensions", {
   x <- make_test_composition(p = 5)
 
   fit <- rCCLasso(
-    comp.data = x,
+    data = x,
     n_runs = 2,
     seed = 123
   )
@@ -47,7 +47,7 @@ test_that("output matrices are symmetric", {
   x <- make_test_composition()
 
   fit <- rCCLasso(
-    comp.data = x,
+    data = x,
     n_runs = 2,
     seed = 123
   )
@@ -61,7 +61,7 @@ test_that("p-values are valid", {
   x <- make_test_composition()
 
   fit <- rCCLasso(
-    comp.data = x,
+    data = x,
     n_runs = 2,
     seed = 123
   )
@@ -75,13 +75,13 @@ test_that("results are reproducible with the same seed", {
   x <- make_test_composition()
 
   fit1 <- rCCLasso(
-    comp.data = x,
+    data = x,
     n_runs = 2,
     seed = 1234
   )
 
   fit2 <- rCCLasso(
-    comp.data = x,
+    data = x,
     n_runs = 2,
     seed = 1234
   )

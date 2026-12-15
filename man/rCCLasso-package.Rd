@@ -5,7 +5,15 @@
 \alias{rCCLasso-package}
 \title{Package imports}
 \description{
-Implements robust correlation estimation and statistical inference for compositional data by aggregating correlation estimates and p-values across repeated independent CCLasso runs.
+Implements robust correlation estimation and statistical inference for compositional data through repeated CCLasso runs. Correlation estimates are aggregated using the entry-wise median, and p-values are combined using the Cauchy combination test, with optional false discovery rate adjustment. Supports both count and compositional data, with flexible zero handling through additive pseudocounts or zero replacement. Provides network visualization of estimated correlations and statistically significant associations.
+}
+\seealso{
+Useful links:
+\itemize{
+  \item \url{https://github.com/skylarxiety/rCCLasso}
+  \item Report bugs at \url{https://github.com/skylarxiety/rCCLasso/issues}
+}
+
 }
 \author{
 \strong{Maintainer}: Tianyi Xie \email{xieti@oregonstate.edu}

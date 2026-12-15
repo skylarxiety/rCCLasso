@@ -1,64 +1,118 @@
 ####################################################
 #' Robust CCLasso Estimation
 #'
-#' Implements Robust CCLasso (`rCCLasso`), a statistically rigorous framework
-#' for stabilizing microbial correlation estimation by integrating CCLasso
-#' results across multiple independent runs. The method aggregates sparse
-#' correlation estimates using an entry-wise median and combines run-specific
-#' p-values using the Cauchy combination test. An optional false discovery rate
-#' adjustment can be applied to the combined p-value matrix.
-#' @param comp.data A numeric compositional data matrix with samples in rows
-#'   and variables or taxa in columns.
-#' @param n_runs Number of independent CCLasso runs. Default is `100`.
-#' @param lam_int A numeric vector of length two specifying the search interval
-#'   for the CCLasso tuning parameter. Default is `c(1e-4, 1)`.
-#' @param seed Random seed used to generate run-specific random seeds.
+#' Aggregates repeated CCLasso estimates using the entry-wise median and
+#' combines run-specific p-values using the Cauchy combination test.
+#'
+#' @param data A nonempty numeric matrix of counts or relative abundances
+#'   with samples in rows and taxa in columns. Entries must be finite and
+#'   nonnegative. Each sample must contain at least one positive value.
+#' @param n_runs Number of CCLasso runs. Default is `100`.
+#' @param lam_int A numeric vector of length two specifying the search
+#'   interval for the tuning parameter. Default is `c(1e-4, 1)`.
+#' @param seed Random seed used to generate run-specific seeds.
 #'   Default is `123`.
-#' @param fdr Logical; whether to apply an FDR adjustment to the combined
-#'   p-values. Default is `TRUE`.
-#'
-#' @return A list containing:
-#' \describe{
-#'   \item{corr}{The entry-wise median correlation matrix across successful
-#'   CCLasso runs.}
-#'   \item{p_vals}{The combined p-value matrix, optionally adjusted for
-#'   multiple testing.}
-#'   \item{lambda}{The final tuning parameter.}
-#' }
-#'
-#' If all repeated CCLasso runs fail or return missing p-values, the function
-#' returns `NULL`.
+#' @param fdr Logical indicating whether to adjust the combined p-values
+#'   for multiple testing. Default is `TRUE`.
+#' @param input_type Type of input data, either `"count"` (default) or
+#'   `"composition"` for relative abundances.
+#' @param pseudocount A positive finite pseudocount applied on the input
+#'   scale. If `NULL` (default), use `0.5` for counts or half the smallest
+#'   positive value in the entire input matrix for compositions.
+#' @param zero_method How to handle zeros. If the input matrix contains zeros,
+#'   `"additive"` (default) adds the pseudocount to all entries, whereas
+#'   `"replacement"` replaces only zero entries with the pseudocount.
 #'
 #' @details
-#' Each CCLasso run is performed using a distinct random seed. Runs containing
-#' missing p-values are excluded before aggregation. The correlation estimates
-#' are summarized using the entry-wise median. The corresponding p-values are
-#' aggregated using the Cauchy combination method implemented in
-#' [cauchy_comb()].
+#' If the input matrix contains no zeros, no pseudocount is applied.
+#' For both input types, each row is subsequently normalized to sum to one.
 #'
-#' @seealso [repeat_cclasso()], [cauchy_comb()], [adjust_p_matrix()]
+#' Each CCLasso run uses a distinct random seed. Runs with a `NULL` p-value
+#' matrix are excluded before aggregation. The retained correlation matrices
+#' are summarized by the entry-wise median, and the corresponding p-values
+#' are combined using [cauchy_comb_list2mat()].
+#'
+#' @return An object of class `rCCLasso`. If the returned object is assigned
+#' to `fit`, `plot(fit)` visualizes both the estimated correlation
+#' network and the network of statistically significant associations.
+#'
+#' The returned object contains the following elements:
+#' \describe{
+#'   \item{corr}{The entry-wise median correlation matrix across retained runs.}
+#'   \item{p_vals}{The combined p-value matrix, optionally adjusted for
+#'   multiple testing.}
+#'   \item{lambda}{The selected tuning parameter.}
+#' }
+#'
+#' Returns `NULL` if all runs return `NULL` p-value matrices.
+#'
+#' @seealso [plot.rCCLasso()], [repeat_cclasso()], [cauchy_comb()],
+#'   [adjust_p_matrix()]
 #'
 #' @export
-rCCLasso <- function(comp.data, n_runs = 100,
-                    lam_int = c(1e-4, 1),
-                    seed = 123,
-                    fdr = TRUE) {
+rCCLasso <- function(data, n_runs = 100,
+                     lam_int = c(1e-4, 1),
+                     seed = 123,
+                     fdr = TRUE,
+                     input_type = c("count", "composition"),
+                     pseudocount = NULL,
+                     zero_method = c("additive", "replacement")) {
+
+  # Validate the input and the optional pseudocount
+  input_type <- match.arg(input_type)
+  zero_method <- match.arg(zero_method)
+
+  if (!is.matrix(data) || !is.numeric(data) || length(data) == 0L ||
+      any(!is.finite(data)) || any(data < 0)) {
+    stop("`data` must be a nonempty numeric matrix of finite, nonnegative values.")
+  }
+
+  if (any(rowSums(data) == 0)) {
+    stop("Each sample must contain at least one positive value.")
+  }
+
+  if (!is.null(pseudocount) &&
+      (!is.numeric(pseudocount) || length(pseudocount) != 1L ||
+       !is.finite(pseudocount) || pseudocount <= 0)) {
+    stop("`pseudocount` must be NULL or a single positive finite number.")
+  }
+
+  # Handle zeros on the original input scale
+  comp.data <- data
+  if (any(data == 0)) {
+    if (is.null(pseudocount)) {
+      pseudocount <- switch(input_type,
+                            count = 0.5,
+                            composition = min(data[data > 0]) / 2)
+    }
+    # zero-handling method: additive pseudocount / zero replacement
+    if (zero_method == "additive") {
+      comp.data <- data + pseudocount
+    } else {
+      comp.data[data == 0] <- pseudocount
+    }
+  }
+
+  # Normalize each sample to sum to one
+  comp.data <- comp.data / rowSums(comp.data)
+
   # Perform repeated CCLasso estimation
-  est <- repeat_cclasso(comp.data = comp.data, n_runs = n_runs, seed = seed, lam_int = lam_int)
+  est <- repeat_cclasso(comp.data = comp.data, n_runs = n_runs,
+                        seed = seed, lam_int = lam_int)
   lambda <- est[[1]]$lambda
-  p_list <- lapply(est, function(x) {x$p_vals_restored})
-  keep   <- !sapply(p_list, is.null)
+  p_list <- lapply(est, function(x) x$p_vals_restored)
+  keep <- !sapply(p_list, is.null)
   if (!any(keep)) return(NULL)
 
   # Extract p-value and the corresponding correlation matrices
-  p_list  <- p_list[keep]
-  cor_list <- lapply(est[keep], \(x) x$cor_restored)
+  p_list <- p_list[keep]
+  cor_list <- lapply(est[keep], function(x) x$cor_restored)
 
   # Aggregate correlation estimates entry-wise using the median
   cor_med <- apply(simplify2array(cor_list), c(1, 2), median)
 
   # Combine p-values entry-wise using the Cauchy combination procedure
-  p_comb  <- cauchy_comb_list2mat(p_list)
+  p_comb <- cauchy_comb_list2mat(p_list)
 
   # Optionally adjust combined p-values for multiple testing
   if (fdr) {
@@ -67,8 +121,22 @@ rCCLasso <- function(comp.data, n_runs = 100,
     p_adj <- p_comb
   }
 
-  return(list(corr = cor_med, p_vals = p_adj, lambda = lambda))
+  if (!is.null(colnames(data))) {
+    dimnames(cor_med) <- dimnames(p_adj) <-
+      list(colnames(data), colnames(data))
+  }
+
+  structure(
+    list(
+      corr = cor_med,
+      p_vals = p_adj,
+      lambda = lambda
+    ),
+    class = "rCCLasso",
+    fdr = fdr
+  )
 }
+
 
 # ---- Repeated CCLasso estimation --------------------------------------------
 

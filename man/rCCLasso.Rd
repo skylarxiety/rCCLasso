@@ -5,56 +5,72 @@
 \title{Robust CCLasso Estimation}
 \usage{
 rCCLasso(
-  comp.data,
+  data,
   n_runs = 100,
   lam_int = c(1e-04, 1),
   seed = 123,
-  fdr = TRUE
+  fdr = TRUE,
+  input_type = c("count", "composition"),
+  pseudocount = NULL,
+  zero_method = c("additive", "replacement")
 )
 }
 \arguments{
-\item{comp.data}{A numeric compositional data matrix with samples in rows
-and variables or taxa in columns.}
+\item{data}{A nonempty numeric matrix of counts or relative abundances
+with samples in rows and taxa in columns. Entries must be finite and
+nonnegative. Each sample must contain at least one positive value.}
 
-\item{n_runs}{Number of independent CCLasso runs. Default is \code{100}.}
+\item{n_runs}{Number of CCLasso runs. Default is \code{100}.}
 
-\item{lam_int}{A numeric vector of length two specifying the search interval
-for the CCLasso tuning parameter. Default is \code{c(1e-4, 1)}.}
+\item{lam_int}{A numeric vector of length two specifying the search
+interval for the tuning parameter. Default is \code{c(1e-4, 1)}.}
 
-\item{seed}{Random seed used to generate run-specific random seeds.
+\item{seed}{Random seed used to generate run-specific seeds.
 Default is \code{123}.}
 
-\item{fdr}{Logical; whether to apply an FDR adjustment to the combined
-p-values. Default is \code{TRUE}.}
+\item{fdr}{Logical indicating whether to adjust the combined p-values
+for multiple testing. Default is \code{TRUE}.}
+
+\item{input_type}{Type of input data, either \code{"count"} (default) or
+\code{"composition"} for relative abundances.}
+
+\item{pseudocount}{A positive finite pseudocount applied on the input
+scale. If \code{NULL} (default), use \code{0.5} for counts or half the smallest
+positive value in the entire input matrix for compositions.}
+
+\item{zero_method}{How to handle zeros. If the input matrix contains zeros,
+\code{"additive"} (default) adds the pseudocount to all entries, whereas
+\code{"replacement"} replaces only zero entries with the pseudocount.}
 }
 \value{
-A list containing:
+An object of class \code{rCCLasso}. If the returned object is assigned
+to \code{fit}, \code{plot(fit)} visualizes both the estimated correlation
+network and the network of statistically significant associations.
+
+The returned object contains the following elements:
 \describe{
-\item{corr}{The entry-wise median correlation matrix across successful
-CCLasso runs.}
+\item{corr}{The entry-wise median correlation matrix across retained runs.}
 \item{p_vals}{The combined p-value matrix, optionally adjusted for
 multiple testing.}
-\item{lambda}{The final tuning parameter.}
+\item{lambda}{The selected tuning parameter.}
 }
 
-If all repeated CCLasso runs fail or return missing p-values, the function
-returns \code{NULL}.
+Returns \code{NULL} if all runs return \code{NULL} p-value matrices.
 }
 \description{
-Implements Robust CCLasso (\code{rCCLasso}), a statistically rigorous framework
-for stabilizing microbial correlation estimation by integrating CCLasso
-results across multiple independent runs. The method aggregates sparse
-correlation estimates using an entry-wise median and combines run-specific
-p-values using the Cauchy combination test. An optional false discovery rate
-adjustment can be applied to the combined p-value matrix.
+Aggregates repeated CCLasso estimates using the entry-wise median and
+combines run-specific p-values using the Cauchy combination test.
 }
 \details{
-Each CCLasso run is performed using a distinct random seed. Runs containing
-missing p-values are excluded before aggregation. The correlation estimates
-are summarized using the entry-wise median. The corresponding p-values are
-aggregated using the Cauchy combination method implemented in
-\code{\link[=cauchy_comb]{cauchy_comb()}}.
+If the input matrix contains no zeros, no pseudocount is applied.
+For both input types, each row is subsequently normalized to sum to one.
+
+Each CCLasso run uses a distinct random seed. Runs with a \code{NULL} p-value
+matrix are excluded before aggregation. The retained correlation matrices
+are summarized by the entry-wise median, and the corresponding p-values
+are combined using \code{\link[=cauchy_comb_list2mat]{cauchy_comb_list2mat()}}.
 }
 \seealso{
-\code{\link[=repeat_cclasso]{repeat_cclasso()}}, \code{\link[=cauchy_comb]{cauchy_comb()}}, \code{\link[=adjust_p_matrix]{adjust_p_matrix()}}
+\code{\link[=plot.rCCLasso]{plot.rCCLasso()}}, \code{\link[=repeat_cclasso]{repeat_cclasso()}}, \code{\link[=cauchy_comb]{cauchy_comb()}},
+\code{\link[=adjust_p_matrix]{adjust_p_matrix()}}
 }
